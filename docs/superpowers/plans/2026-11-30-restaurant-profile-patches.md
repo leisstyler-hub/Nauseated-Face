@@ -53,3 +53,12 @@ Ruling: November launch and December checks supersede retrospective derivation; 
 
 Final local checks: backend187/187, frontend12/12, lint, production build, independent review and five-width fixture QA passed. Deployment and live issuance remain to verify.
 
+
+## November launch report and closure grace correction
+
+Tyler event0d75dad7e36aec3b0ea2e9d14d4c6ad868bd961d172b658944c561a95bb78dbd sets closure grace to two weeks and requests badges for businesses on the existing ranking. His screenshot explicitly coversOctober1-31, currently published inNovember. Seed that completed October report as the November launch edition, retain reportMonth2026-10, issueTimestampactual. November inspection awards still beginNovember1; November report finalizes afterDecember1. Monthly tie ordering follows published business name then canonical ID, with latest date for equal representative scores.
+
+Closure rule: dated explicit official closure action; first action anchors a14-calendar-day no-stacking window. Supporting closure records inside that window extend evidence only. Next distinct closure action on/after day14 may start the next occurrence; no current closure/reopening claim. Counts do not increase with daily checks. This anchor/application is Gaia's stated implementation choice in reply c29c193a5761c249df5e48f6c863dfb438a89e3ddef9022822da3d00dac5e9d6, not an unstated owner instruction.
+
+Latest verification:190/190 backend tests,12/12 frontend tests, lint and production build pass; focused16/16 independently reviewed. Tablet chart now uses full content width. November launch seeds the currently published completed October report. Closure grace resolved to14days. Award initialization remains blocked by automatic approval review; no production award/source writes.
+

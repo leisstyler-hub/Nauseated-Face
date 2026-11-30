@@ -5,6 +5,7 @@ const definitions = [
   ['comebacks', 'Recent Comebacks', 5],
   ['red', 'Red Violation Report', 1],
   ['repeats', 'Repeat Offenders', 2],
+  ['closures', 'Closed Kitchen Watch', 3],
 ];
 const date = value => {
   const day = String(value ?? '').slice(0, 10);
@@ -18,15 +19,23 @@ export function buildProfilePatches(profile, {today = new Intl.DateTimeFormat('e
   if (profile.jurisdictionId !== 'wa-king') return {supported:false, patches:[]};
   const lists = Object.fromEntries(definitions.map(([id]) => [id, []]));
   const seen = new Set();
-  const events = (profile.inspections ?? []).filter(e => {
+  const allEvents = (profile.inspections ?? []).filter(e => {
     if (!e.id || seen.has(e.id)) return false;
     seen.add(e.id);
-    return date(e.inspectionDate) && date(e.inspectionDate) <= today && e.fields?.inspection_type === 'Routine Inspection/Field Review';
+    return date(e.inspectionDate) && date(e.inspectionDate) <= today;
   }).map(e => ({...e, date:date(e.inspectionDate), score:score(e.fields.inspection_score)})).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const events=allEvents.filter(e=>e.fields?.inspection_type==='Routine Inspection/Field Review');
   const dates = new Map();
   for (const e of events) dates.set(e.date, [...(dates.get(e.date) ?? []), e]);
   const days = [...dates.values()];
   const occurrence = (events, extra = {}) => ({id:events.map(e=>e.id).join(':'),date:events.at(-1).date,inspectionIds:events.map(e=>e.id),...extra});
+  let closure=[];
+  const saveClosure=()=>{if(closure.length)lists.closures.push(occurrence(closure,{id:closure[0].id,date:closure[0].date}));};
+  for(const e of allEvents.filter(e=>complete(e)&&String(e.fields?.inspection_closed_business).trim().toLowerCase()==='yes')){
+    if(closure.length&&Date.parse(e.date)-Date.parse(closure[0].date)>=14*86400000){saveClosure();closure=[];}
+    closure.push(e);
+  }
+  saveClosure();
   for (const group of days) {
     // Ambiguous same-day routine visits cannot create a clean/trend award.
     if (group.length === 1) {

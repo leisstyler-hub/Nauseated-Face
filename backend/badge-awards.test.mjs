@@ -5,6 +5,7 @@ import {checkBadgeAwards,readProfilePatchHistory} from './badge-awards.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {PostgresStore,importPostgres} from './postgres-store.mjs';
 import {productionPool} from './production.mjs';
+import {buildInspectionDesk} from './inspection-desk.mjs';
 test('scheduled checks start December 1 Pacific; authorized November bootstrap is distinct',()=>{
  assert.equal(badgeCheckAllowed({now:new Date('2026-12-01T07:59:59Z')}),false);
  assert.equal(badgeCheckAllowed({now:new Date('2026-12-01T08:00:00Z')}),true);
@@ -37,7 +38,7 @@ test('real SQL ledger is idempotent, retains actual issue times, freezes monthly
  try{
    await store.migrate();await run(rows,'2026-11-30T13:00:00Z');
    const before=await store.pool.query('SELECT source_id,raw_json FROM nf_preview.source_rows ORDER BY source_id');
-   const first=await checkBadgeAwards(store,{now:new Date('2026-11-30T16:00:00Z'),bootstrap:true});assert.equal(first.deferred,false);assert.equal(first.monthlyFinalized,false);
+   const first=await checkBadgeAwards(store,{now:new Date('2026-11-30T16:00:00Z'),bootstrap:true});assert.equal(first.deferred,false);assert.equal(first.period,'2026-10');
    const {rows:[business]}=await store.pool.query('SELECT id FROM nf_preview.establishments');
    const profile={id:business.id,jurisdictionId:'wa-king'};
    const history=await readProfilePatchHistory(store,profile);assert.equal(history.patches.find(p=>p.id==='clean').occurrences.length,1);
@@ -72,8 +73,26 @@ test('late first check catches up every completed month and never duplicates fin
    await importPostgres(store,{snapshot:async scope=>({rows,scope,revision:'fresh',urls:[]})},{type:'all'});
    await store.pool.query('UPDATE nf_preview.refresh_runs SET finished_at=$1',['2027-01-01T13:00:00Z']);
    const result=await checkBadgeAwards(store,{now:new Date('2027-01-01T16:00:00Z')});
-   assert.deepEqual(result.finalizedPeriods,['2026-11','2026-12']);
+   assert.deepEqual(result.finalizedPeriods,['2026-10','2026-11','2026-12']);
    assert.equal((await store.pool.query("SELECT * FROM nf_preview.badge_awards WHERE badge_id='monthly'")).rows.length,2);
    assert.equal((await checkBadgeAwards(store,{now:new Date('2027-01-01T17:00:00Z')})).changed,0);
  }finally{await db.close();}
+});
+
+test('the October completed report can issue during the November launch and ties follow published name ordering',()=>{
+ const a=business('z',82);a.name='LA RUSTICA';a.events[0].inspectionDate='2026-10-06';
+ const b=business('a',82);b.name='SHAWARMA TIME';b.events[0].inspectionDate='2026-10-13';
+ const rows=monthlyBadgeCandidates([b,a],{today:'2026-11-30',complete:true});
+ assert.equal(rows[0].period,'2026-10');assert.equal(rows[0].businessId,'z');assert.equal(rows[0].placement,1);
+});
+
+test('monthly badge membership matches published same-day aggregation and retains every supporting finding record',()=>{
+ const rows=Array.from({length:21},(_,n)=>business(`other-${n}`,10,5));
+ for(const b of rows)b.events[0].inspectionDate='2026-10-10';
+ const combined=business('combined',10,4);combined.events[0].inspectionDate='2026-10-11';
+ combined.events.push({...combined.events[0],id:'second',violations:Array.from({length:4},(_,n)=>({description:`different-${n}`,type:'RED'}))});rows.push(combined);
+ const source=buildInspectionDesk(rows.map(b=>({...b,slug:b.id,stateCode:'WA',events:b.events.map(e=>({...e,date:e.inspectionDate}))})),{strategy:'king_county_points',today:'2026-11-30'}).categories.find(c=>c.id==='violations').items;
+ const awards=monthlyBadgeCandidates(rows,{today:'2026-11-30',complete:true}).filter(c=>c.badgeId==='violations');
+ assert.deepEqual(awards.map(a=>a.businessId),source.map(b=>b.id));
+ assert.equal(awards[0].value,8);assert.deepEqual(awards[0].inspectionIds,['combined-event','second']);
 });

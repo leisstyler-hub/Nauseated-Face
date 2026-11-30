@@ -6,7 +6,7 @@ export const BADGE_RULE='2026-11-v1';
 const localDate=now=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(now);
 export const badgeCheckAllowed=({now=new Date(),bootstrap=false}={})=>localDate(now)>='2026-12-01'||(bootstrap&&localDate(now)>=BADGE_START);
 /** @type {Record<string,[string,number]>} */
-const definitions={clean:['Clean Plate Award',6],comebacks:['Recent Comebacks',5],red:['Red Violation Report',1],repeats:['Repeat Offenders',2],monthly:['Monthly Hall of Shame',0],violations:['Most Violations',4]};
+const definitions={clean:['Clean Plate Award',6],comebacks:['Recent Comebacks',5],red:['Red Violation Report',1],repeats:['Repeat Offenders',2],closures:['Closed Kitchen Watch',3],monthly:['Monthly Hall of Shame',0],violations:['Most Violations',4]};
 export const BADGE_SCHEMA=`
 CREATE TABLE IF NOT EXISTS nf_preview.badge_reports(jurisdiction_id TEXT NOT NULL,period TEXT NOT NULL,rule_version TEXT NOT NULL,source_run BIGINT NOT NULL,finalized_at TEXT NOT NULL,evidence JSONB NOT NULL,PRIMARY KEY(jurisdiction_id,period));
 CREATE TABLE IF NOT EXISTS nf_preview.badge_awards(business_id TEXT NOT NULL,jurisdiction_id TEXT NOT NULL,badge_id TEXT NOT NULL,occurrence_key TEXT NOT NULL,inspection_date TEXT NOT NULL,issued_at TEXT NOT NULL,updated_at TEXT NOT NULL,rule_version TEXT NOT NULL,evidence JSONB NOT NULL,active BOOLEAN NOT NULL DEFAULT true,PRIMARY KEY(business_id,badge_id,occurrence_key));
@@ -17,16 +17,23 @@ const number=value=>String(value??'').trim()!==''&&Number.isFinite(Number(value)
 export function monthlyBadgeCandidates(businesses,{today,complete,period}) {
   const first=today.slice(0,7)+'-01';
   const previous=period??new Date(Date.parse(first+'T12:00:00Z')-86400000).toISOString().slice(0,7);
-  if(!complete||previous<'2026-11'||previous>=today.slice(0,7))return [];
+  if(!complete||previous<'2026-10'||previous>=today.slice(0,7))return [];
   const cohorts={monthly:[],violations:[]};
   for(const business of businesses){
-    const routines=business.events.filter(e=>e.inspectionDate?.slice(0,7)===previous&&e.fields.inspection_type==='Routine Inspection/Field Review'&&e.rowCount>0);
-    const scored=routines.map(e=>({...e,score:number(e.fields.inspection_score)})).filter(e=>e.score!==null&&e.score>0).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
-    const counted=routines.map(e=>({...e,count:new Set(e.violations.map(v=>v.description).filter(Boolean)).size})).filter(e=>e.count>0).sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));
-    if(scored[0])cohorts.monthly.push({businessId:business.id,event:scored[0],value:scored[0].score});
-    if(counted[0])cohorts.violations.push({businessId:business.id,event:counted[0],value:counted[0].count});
+    const dates=(a,b)=>b.inspectionDate.localeCompare(a.inspectionDate)||a.id.localeCompare(b.id);
+    const grouped=new Map();
+    for(const event of business.events.filter(e=>e.inspectionDate?.slice(0,7)===previous&&e.fields.inspection_type==='Routine Inspection/Field Review'&&e.rowCount>0).sort(dates)){
+      const day=event.inspectionDate.slice(0,10),prior=grouped.get(day);
+      const chosen=!prior||(number(event.fields.inspection_score)??-1)>(number(prior.fields.inspection_score)??-1)?event:prior;
+      grouped.set(day,{...chosen,inspectionIds:[...(prior?.inspectionIds??[]),event.id],violations:[...(prior?.violations??[]),...event.violations]});
+    }
+    const routines=[...grouped.values()];
+    const scored=routines.map(e=>({...e,score:number(e.fields.inspection_score)})).filter(e=>e.score!==null&&e.score>0).sort((a,b)=>b.score-a.score||dates(a,b));
+    const counted=routines.map(e=>({...e,count:new Set(e.violations.map(v=>v.description).filter(Boolean)).size})).filter(e=>e.count>0).sort((a,b)=>b.count-a.count||dates(a,b));
+    if(scored[0])cohorts.monthly.push({businessId:business.id,name:business.name??business.id,event:scored[0],value:scored[0].score});
+    if(counted[0])cohorts.violations.push({businessId:business.id,name:business.name??business.id,event:counted[0],value:counted[0].count});
   }
-  return Object.entries(cohorts).flatMap(([badgeId,rows])=>rows.sort((a,b)=>b.value-a.value||a.businessId.localeCompare(b.businessId)).slice(0,20).map((row,index)=>({businessId:row.businessId,badgeId,key:previous,date:row.event.inspectionDate.slice(0,10),inspectionIds:[row.event.id],period:previous,placement:index+1,value:row.value})));
+  return Object.entries(cohorts).flatMap(([badgeId,rows])=>rows.sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name)||a.businessId.localeCompare(b.businessId)).slice(0,20).map((row,index)=>({businessId:row.businessId,badgeId,key:previous,date:row.event.inspectionDate.slice(0,10),inspectionIds:badgeId==='violations'?row.event.inspectionIds:[row.event.id],period:previous,placement:index+1,value:row.value})));
 }
 
 export async function checkBadgeAwards(store,{now=new Date(),bootstrap=false}={}) {
@@ -48,28 +55,28 @@ export async function checkBadgeAwards(store,{now=new Date(),bootstrap=false}={}
     const {rows}=await tx.query(`WITH findings AS MATERIALIZED (
       SELECT v.event_id,json_agg(json_build_object('description',v.description,'type',v.type,'points',v.points)) AS findings
       FROM nf_preview.violations v JOIN nf_preview.inspections i ON i.id=v.event_id WHERE i.jurisdiction_id='wa-king' GROUP BY v.event_id
-    ) SELECT e.id AS business_id,e.slug,i.id,i.serial,i.inspection_date,i.row_count,
-      json_build_object('inspection_type',i.fields_json::jsonb->>'inspection_type','inspection_score',i.fields_json::jsonb->>'inspection_score','inspection_result',i.fields_json::jsonb->>'inspection_result') AS fields,
+    ) SELECT e.id AS business_id,e.name,e.slug,i.id,i.serial,i.inspection_date,i.row_count,
+      json_build_object('inspection_type',i.fields_json::jsonb->>'inspection_type','inspection_score',i.fields_json::jsonb->>'inspection_score','inspection_result',i.fields_json::jsonb->>'inspection_result','inspection_closed_business',i.fields_json::jsonb->>'inspection_closed_business') AS fields,
       coalesce(v.findings,'[]'::json) AS violations
       FROM nf_preview.establishments e JOIN nf_preview.inspections i ON i.establishment_id=e.id
       LEFT JOIN findings v ON v.event_id=i.id
       WHERE e.jurisdiction_id='wa-king' ORDER BY e.id,i.inspection_date,i.id`);
     const businesses=new Map();
-    for(const row of rows){const business=businesses.get(row.business_id)??{id:row.business_id,slug:row.slug,jurisdictionId:'wa-king',events:[]};business.events.push({id:row.id,serial:row.serial,inspectionDate:row.inspection_date,rowCount:Number(row.row_count),fields:row.fields,violations:row.violations});businesses.set(business.id,business);}
+    for(const row of rows){const business=businesses.get(row.business_id)??{id:row.business_id,name:row.name,slug:row.slug,jurisdictionId:'wa-king',events:[]};business.events.push({id:row.id,serial:row.serial,inspectionDate:row.inspection_date,rowCount:Number(row.row_count),fields:row.fields,violations:row.violations});businesses.set(business.id,business);}
     const candidates=[];
     for(const business of businesses.values())for(const patch of buildProfilePatches({...business,inspections:business.events},{today}).patches)for(const occurrence of patch.occurrences)candidates.push({businessId:business.id,badgeId:patch.id,key:occurrence.id,...occurrence});
     const {rows:reports}=await tx.query('SELECT period,evidence FROM nf_preview.badge_reports WHERE jurisdiction_id=$1',['wa-king']);
     // A corrected source may withdraw a placement without rewriting or filling
     // slots in the immutable original report.
     for(const report of reports)for(const award of report.evidence){
-      const event=businesses.get(award.businessId)?.events.find(e=>e.id===award.inspectionIds[0]);
-      if(!event||event.inspectionDate.slice(0,10)!==award.date||event.fields.inspection_type!=='Routine Inspection/Field Review')continue;
-      const value=award.badgeId==='monthly'?number(event.fields.inspection_score):new Set(event.violations.map(v=>v.description).filter(Boolean)).size;
+      const events=award.inspectionIds.map(id=>businesses.get(award.businessId)?.events.find(e=>e.id===id));
+      if(events.some(event=>!event||event.inspectionDate.slice(0,10)!==award.date||event.fields.inspection_type!=='Routine Inspection/Field Review'))continue;
+      const value=award.badgeId==='monthly'?number(events[0].fields.inspection_score):new Set(events.flatMap(e=>e.violations.map(v=>v.description)).filter(Boolean)).size;
       if(value===award.value)candidates.push(award);
     }
     const completed=new Set(reports.map(r=>r.period));
     const finalized=[];
-    for(let month='2026-11';month<today.slice(0,7);){
+    for(let month='2026-10';month<today.slice(0,7);){
       if(!completed.has(month)){
       const monthly=monthlyBadgeCandidates([...businesses.values()],{today,complete:true,period:month});
       candidates.push(...monthly);

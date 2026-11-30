@@ -43,7 +43,7 @@ test('unsupported jurisdictions, future and invalid dates never acquire patches 
  assert.equal(build([visit('a','2026-01-01')],'md-montgomery').supported,false);
  const result=build([visit('future','2027-01-01'),visit('bad','2026-02-31'),visit('closure','2026-01-01','5',[finding()],{inspection_closed_business:'Yes'})]);
  assert.equal(occurrences(result,'clean').length,0);
- for(const id of ['monthly','violations','closures'])assert.equal(occurrences(result,id).length,0);
+ for(const id of ['monthly','violations'])assert.equal(occurrences(result,id).length,0);
 });
 
 test('live awards begin in November; older records can support a November comparison but not older awards',()=>{
@@ -51,4 +51,12 @@ test('live awards begin in November; older records can support a November compar
  assert.deepEqual(occurrences(result,'clean').map(o=>o.inspectionIds),[['new']]);
  assert.equal(occurrences(result,'red').length,0);
  assert.deepEqual(occurrences(result,'comebacks')[0].inspectionIds,['old','new']);
+});
+
+test('closure action starts a fourteen-day grace window; records inside it are evidence rather than more awards',()=>{
+ const close=(id,date)=>visit(id,date,'5',[],{inspection_closed_business:'Yes'});
+ const result=build([close('a','2026-11-01'),close('b','2026-11-14'),close('c','2026-11-15')]);
+ assert.deepEqual(occurrences(result,'closures').map(o=>o.inspectionIds),[['c'],['a','b']]);
+ assert.equal(occurrences(result,'closures')[1].date,'2026-11-01');
+ assert.equal(occurrences(result,'closures')[1].id,'a');
 });
