@@ -1,4 +1,4 @@
-Ã¯Â»Â¿# Normalized inspection storage implementation plan
+ÃƒÂ¯Ã‚Â»Ã‚Â¿# Normalized inspection storage implementation plan
 
 Goal: normalize authoritative source payloads and preserve every existing site connection and history record.
 
@@ -10,4 +10,4 @@ Spec: ../specs/2026-11-29-normalized-inspection-storage-design.md
 - [x] Adapt migrate/import writes and rollback probe for schema4/5 while preserving all reader/export/backup contracts. Run full regression tests.
 - [x] Independently benchmark equivalent outputs and derived projection benefit against canonical raw aggregation; report >18% gate, actual sample distributions and evidence limitations.
 - [x] Review auth/guest links, publication checks, query response parity and migration recovery from fresh frame; lint/build and five-width journeys.
-- [ ] Publish compatible app PR/deployment, verify live identity/flows, then apply explicit locked production migration with pre/post manifest and readback; abort safely on drift or timeout. Publish final measured result and recovery instructions.
+- [x] Publish compatible app PR/deployment, verify live identity/flows, then apply explicit locked production migration with pre/post manifest and readback; abort safely on drift or timeout. Publish final measured result and recovery instructions.
