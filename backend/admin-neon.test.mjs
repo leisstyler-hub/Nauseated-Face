@@ -62,7 +62,7 @@ test('invitation rollback keeps failed sends from granting access; successful se
   const client = { query: (sql, args) => db.query(sql, args), release() {} };
   const database = { connect: async () => client };
   try {
-    await db.exec(`${ACCESS_SCHEMA} CREATE TABLE admin_control_runs(id text,actor_id text,action text,finished_at timestamptz,status text,summary jsonb)`);
+    await db.exec(`${ACCESS_SCHEMA} CREATE TABLE "user"(id text,email text,role text); INSERT INTO "user" VALUES('owner','owner@example.test','owner'); CREATE TABLE admin_control_runs(id text,actor_id text,action text,started_at timestamptz DEFAULT now(),finished_at timestamptz,status text,summary jsonb)`);
     const values = { database, actor: 'owner', name: 'Invited', email: 'invited@example.test', origin: 'https://example.test', baseURL: 'https://provider.test/auth' };
     assert.equal((await inviteAdministrator({ ...values, send: async () => { throw Error('offline'); } })).status, 503);
     assert.equal((await db.query('SELECT * FROM admin_access_grants')).rows.length, 0);
