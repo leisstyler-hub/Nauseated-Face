@@ -107,3 +107,22 @@ test('deletion invalidates a real legacy owner session using the generated auth 
   assert.equal(await ownerSession(auth,headers),null);
  }finally{await db.close();}
 });
+
+test('revoke denies access and sessions but keeps a visible person who can explicitly be invited again',()=>fixture(async(db,database)=>{
+ const result=await deleteAdministrator({database,actor,email:'target@example.test',revoke:true});
+ assert.equal(result.status,200);assert.equal(result.body.revoked,true);
+ const person=(await listAdministratorAccess(database)).find(a=>a.email==='target@example.test');
+ assert.equal(person?.role,'Revoked');
+ assert.equal((await db.query('SELECT * FROM session')).rows.length,0);
+ assert.equal(await authorizedNeonSession(database,{user:{id:'neon-target',email:'target@example.test',emailVerified:true}}),null);
+ await db.exec('UPDATE admin_access_grants SET last_sent_at=null');
+ assert.equal((await inviteAdministrator({database,actor:actor.id,email:'target@example.test',name:'Target',origin:'https://example.test',baseURL:'https://provider.test',send:async()=>{}})).status,200);
+ assert.match((await listAdministratorAccess(database)).find(a=>a.email==='target@example.test').role,/pending/);
+}));
+
+test('PATCH revocation requires owner, origin and selected-person confirmation',async()=>{
+ const request=origin=>new Request('https://example.test/api/admin/access',{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify({email:'target@example.test',confirmation:'target@example.test'})});
+ assert.equal((await deleteAccessRequest(request('https://evil.test'),{user:actor},()=>assert.fail())).status,403);
+ const response=await deleteAccessRequest(request('https://example.test'),{user:actor},async values=>{assert.equal(values.revoke,true);return {status:200,body:{revoked:true}};});
+ assert.equal(response.status,200);
+});
