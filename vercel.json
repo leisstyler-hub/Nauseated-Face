@@ -1,5 +1,6 @@
 {
   "crons": [
+    {"path":"/api/badges/check","schedule":"10 14 * * *"},
     {"path":"/api/refresh?jurisdiction=wa-king","schedule":"15 12 * * *"},
     {"path":"/api/refresh?jurisdiction=il-chicago","schedule":"25 12 * * *"},
     {"path":"/api/refresh?jurisdiction=md-montgomery","schedule":"35 12 * * *"},
