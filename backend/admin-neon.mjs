@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { currentAdministrator } from './admin-access.mjs';
 
 export const ACCESS_SCHEMA = `CREATE TABLE IF NOT EXISTS admin_access_grants (
   email text PRIMARY KEY, name text NOT NULL, neon_user_id text UNIQUE,
@@ -53,16 +54,21 @@ export async function inviteAdministrator({ database, actor, name, email, origin
   const client = await database.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['nf-admin-access']);
+    if (!await currentAdministrator(client,actor)) { await client.query('ROLLBACK'); return {status:403,body:{error:'Your administrator access changed. Sign in again.'}}; }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`nf-invite:${email}`]);
     const previous = (await client.query('SELECT * FROM admin_access_grants WHERE email=$1', [email])).rows[0];
+    const latest = (await client.query("SELECT action FROM admin_control_runs WHERE action IN ('admin-access-deleted','admin-invitation') AND summary->>'email'=$1 ORDER BY started_at DESC,id DESC LIMIT 1", [email])).rows[0];
+    const restoring = latest?.action === 'admin-access-deleted';
     if (previous?.last_sent_at && Date.now() - new Date(previous.last_sent_at).getTime() < 60000) { await client.query('ROLLBACK'); return { status: 429, body: { error: 'Please wait a minute before resending.' } }; }
+    if (previous?.revoked_at && !restoring) { await client.query('ROLLBACK'); return { status: 409, body: { error: 'This access grant is revoked.' } }; }
+    if (restoring) await client.query('UPDATE admin_access_grants SET revoked_at=NULL,accepted_at=NULL,last_sent_at=NULL WHERE email=$1', [email]);
     await client.query(`INSERT INTO admin_access_grants(email,name,invited_by) VALUES($1,$2,$3)
       ON CONFLICT(email) DO UPDATE SET name=excluded.name,invited_by=excluded.invited_by,invited_at=now(),expires_at=now()+interval '7 days'
       WHERE admin_access_grants.revoked_at IS NULL`, [email, name, actor]);
-    if (previous?.revoked_at) { await client.query('ROLLBACK'); return { status: 409, body: { error: 'This access grant is revoked.' } }; }
     await send({ email, name, origin, baseURL });
     await client.query('UPDATE admin_access_grants SET last_sent_at=now() WHERE email=$1', [email]);
-    await client.query(`INSERT INTO admin_control_runs(id,actor_id,action,finished_at,status,summary) VALUES($1,$2,'admin-invitation',now(),'success',$3)`, [randomUUID(), actor, JSON.stringify({ email })]);
+    await client.query(`INSERT INTO admin_control_runs(id,actor_id,action,started_at,finished_at,status,summary) VALUES($1,$2,'admin-invitation',clock_timestamp(),clock_timestamp(),'success',$3)`, [randomUUID(), actor, JSON.stringify({ email })]);
     await client.query('COMMIT');
     return { status: 200, body: { sent: true } };
   } catch { await client.query('ROLLBACK'); return { status: 503, body: { error: 'Invitation could not be completed. Email may have been delivered; retry after checking status.' } }; }
