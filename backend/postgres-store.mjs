@@ -1,3 +1,4 @@
+import {storageVersion,sourceWriteTable,ensureSourceKeys} from './normalized-storage.mjs';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
@@ -54,18 +55,22 @@ export class PostgresStore {
   async migrate() {
     await withTransaction(this.pool, async client => {
       await client.query('SELECT pg_advisory_xact_lock(78623491)');
+      const existingVersion=await storageVersion(client);
+      if(existingVersion===5){await ensureSourceKeys(client,5);await seedJurisdictions((sql,params)=>client.query(sql,params));return;}
+      if(existingVersion!==null && ![1,2,3,4].includes(existingVersion))throw Error('Unsupported preview schema version');
       await client.query(readFileSync(new URL('./001_postgres.sql', import.meta.url), 'utf8'));
       await client.query(readFileSync(new URL('./002_national.sql', import.meta.url), 'utf8'));
       await client.query(readFileSync(new URL('./003_source_operations.sql', import.meta.url), 'utf8'));
       await client.query(readFileSync(new URL('./004_backfill.sql', import.meta.url), 'utf8'));
       const [version] = await query(client, 'SELECT max(version) AS version FROM nf_preview.schema_migrations');
       if (version.version !== 4) throw new Error('Unsupported preview schema version');
+      await ensureSourceKeys(client,4);
       await seedJurisdictions((sql, params) => client.query(sql, params));
     });
   }
   async recentRuns() { return query(this.pool, 'SELECT * FROM nf_preview.refresh_runs ORDER BY id DESC LIMIT 20'); }
   async inspectionCounts() {
-    const [counts] = await query(this.pool, 'SELECT (SELECT count(*)::int FROM nf_preview.establishments) AS establishments, (SELECT count(*)::int FROM nf_preview.inspections) AS inspections, (SELECT count(*)::int FROM nf_preview.source_rows) AS source_rows, (SELECT count(*)::int FROM nf_preview.row_revisions) AS revisions');
+    const [counts] = await query(this.pool, 'SELECT (SELECT count(*)::int FROM nf_preview.establishments) AS establishments, (SELECT count(*)::int FROM nf_preview.inspections) AS inspections, (SELECT count(*)::int FROM nf_preview.source_row_keys) AS source_rows, (SELECT count(*)::int FROM nf_preview.row_revisions) AS revisions');
     return counts;
   }
   async storageUsage() {
@@ -261,17 +266,22 @@ export async function importPostgres(store, source, scope = { type: 'latest', li
     const snapshot = prepareSnapshot(await source.snapshot(scope), jurisdictionId);
     if (JSON.stringify(snapshot.scope) !== JSON.stringify(scope)) throw new Error('Source scope does not match requested scope');
     return await withTransaction({ connect: async () => ({ query: client.query.bind(client), release(error) { discard = error; } }) }, async tx => {
+      const layoutVersion=await storageVersion(tx);
+      if(![4,5].includes(layoutVersion))throw Error('Unsupported storage layout');
+      const writeTable=sourceWriteTable(layoutVersion);
       const [run] = await query(tx, "INSERT INTO nf_preview.refresh_runs(started_at,status,scope,jurisdiction_id) VALUES($1,'running',$2,$3) RETURNING id", [started, JSON.stringify(scope), jurisdictionId]);
       const bounded = ['latest','window'].includes(scope.type);
       const requestedSources=[...snapshot.rows.map(r=>r.sourceId),...snapshot.protectedSourceIds];
+      const comparisonTable=scope.type==='business'||bounded?'source_rows':writeTable;
+      const comparisonColumns=scope.type==='business'?'*':`source_id,event_id,hash,active,last_run,jurisdiction_id${bounded?",raw_json::jsonb->>'business_id' AS business_id":""}${scope.type==='window'?",raw_json::jsonb->>'inspection_date' AS inspection_date":""}`;
       const all = bounded
-        ? await query(tx,`SELECT * FROM nf_preview.source_rows WHERE jurisdiction_id=$1 AND (event_id=ANY($2::text[]) OR source_id=ANY($3::text[])${scope.type==='window'?' OR event_id IN (SELECT id FROM nf_preview.inspections WHERE jurisdiction_id=$1 AND inspection_date >= $4 AND inspection_date < $5)':''})`,scope.type==='window'?[jurisdictionId,[...snapshot.events.keys()],requestedSources,scope.start,scope.end]:[jurisdictionId,[...snapshot.events.keys()],requestedSources])
-        : await query(tx, 'SELECT * FROM nf_preview.source_rows WHERE jurisdiction_id=$1', [jurisdictionId]);
+        ? await query(tx,`SELECT ${comparisonColumns} FROM nf_preview.${comparisonTable} WHERE jurisdiction_id=$1 AND (event_id=ANY($2::text[]) OR source_id=ANY($3::text[])${scope.type==='window'?' OR event_id IN (SELECT id FROM nf_preview.inspections WHERE jurisdiction_id=$1 AND inspection_date >= $4 AND inspection_date < $5)':''})`,scope.type==='window'?[jurisdictionId,[...snapshot.events.keys()],requestedSources,scope.start,scope.end]:[jurisdictionId,[...snapshot.events.keys()],requestedSources])
+        : await query(tx, `SELECT ${comparisonColumns} FROM nf_preview.${comparisonTable} WHERE jurisdiction_id=$1`, [jurisdictionId]);
       const oldRows = new Map(all.map(r => [r.source_id, r]));
       const protectedEvents = new Set(all.filter(r => snapshot.protectedSourceIds.has(r.source_id)).map(r => r.event_id));
       const seen = new Set(snapshot.rows.map(r => r.sourceId));
       // Imports only ever add/remove rows inside their own jurisdiction.
-      const inScope = old => old.jurisdiction_id === jurisdictionId && !protectedEvents.has(old.event_id) && (scope.type === 'all' || (scope.type === 'business' && JSON.parse(old.raw_json).business_id === scope.businessId) || (scope.type==='window'&&JSON.parse(old.raw_json).inspection_date>=scope.start&&JSON.parse(old.raw_json).inspection_date<scope.end) || snapshot.events.has(old.event_id));
+      const inScope = old => old.jurisdiction_id === jurisdictionId && !protectedEvents.has(old.event_id) && (scope.type === 'all' || (scope.type === 'business' && JSON.parse(old.raw_json).business_id === scope.businessId) || (scope.type==='window'&&old.inspection_date>=scope.start&&old.inspection_date<scope.end) || snapshot.events.has(old.event_id));
       if (scope.type === 'all') {
         await tx.query('UPDATE nf_preview.quarantined_rows SET active=false WHERE jurisdiction_id=$1',[jurisdictionId]);
         await insertBatch(tx,'quarantined_rows',['jurisdiction_id','source_revision','official_row_id','imported_source_id','raw_json','reason','active','first_run'],snapshot.quarantine.map(r=>[jurisdictionId,snapshot.revision,String(r.raw[':id']??r.sourceId),r.sourceId,JSON.stringify(r.raw),r.reason,true,run.id]),'ON CONFLICT(jurisdiction_id,source_revision,official_row_id) DO UPDATE SET active=true');
@@ -298,11 +308,11 @@ export async function importPostgres(store, source, scope = { type: 'latest', li
           changed++;
         }
       }
-      if (removed.length) await tx.query('UPDATE nf_preview.source_rows SET active=false,last_run=$1 WHERE source_id=ANY($2::text[])',[run.id,removed]);
+      if (removed.length) await tx.query(`UPDATE nf_preview.${writeTable} SET active=false,last_run=$1 WHERE source_id=ANY($2::text[])`,[run.id,removed]);
       await insertBatch(tx,'row_changes',['run_id','source_id','action','old_hash','new_hash'],changes);
       await insertBatch(tx,'row_revisions',['source_id','hash','event_id','raw_json','first_run'],snapshot.rows.map(r=>[r.sourceId,r.hash,r.id,r.raw,run.id]),'ON CONFLICT DO NOTHING');
-      await insertBatch(tx,'source_rows',['source_id','event_id','hash','raw_json','active','last_run','jurisdiction_id'],snapshot.rows.map(r=>[r.sourceId,r.id,r.hash,r.raw,true,run.id,jurisdictionId]),'ON CONFLICT(source_id) DO UPDATE SET event_id=excluded.event_id,hash=excluded.hash,raw_json=excluded.raw_json,active=true,last_run=excluded.last_run,jurisdiction_id=excluded.jurisdiction_id');
-      const affectedBusinesses=bounded?[...new Set([...all.map(r=>JSON.parse(r.raw_json).business_id),...snapshot.rows.map(r=>JSON.parse(r.raw).business_id)])]:[];
+      await insertBatch(tx,writeTable,layoutVersion===5?['source_id','event_id','hash','active','last_run','jurisdiction_id']:['source_id','event_id','hash','raw_json','active','last_run','jurisdiction_id'],snapshot.rows.map(r=>layoutVersion===5?[r.sourceId,r.id,r.hash,true,run.id,jurisdictionId]:[r.sourceId,r.id,r.hash,r.raw,true,run.id,jurisdictionId]),`ON CONFLICT(source_id) DO UPDATE SET event_id=excluded.event_id,hash=excluded.hash,${layoutVersion===5?'':'raw_json=excluded.raw_json,'}active=true,last_run=excluded.last_run,jurisdiction_id=excluded.jurisdiction_id`);
+      const affectedBusinesses=bounded?[...new Set([...all.map(r=>r.business_id),...snapshot.rows.map(r=>JSON.parse(r.raw).business_id)])]:[];
       const affectedEvents=bounded?[...new Set([...snapshot.events.keys(),...all.map(r=>r.event_id),...(await query(tx,'SELECT id FROM nf_preview.inspections WHERE jurisdiction_id=$1 AND business_id=ANY($2::text[])',[jurisdictionId,affectedBusinesses])).map(r=>r.id)])]:[];
       const existingSlugs = new Map((await query(tx, `SELECT id,slug FROM nf_preview.establishments WHERE jurisdiction_id=$1${bounded?' AND official_id=ANY($2::text[])':''}`, bounded?[jurisdictionId,affectedBusinesses]:[jurisdictionId])).map(e => [e.id, e.slug]));
       await tx.query(`DELETE FROM nf_preview.violations WHERE source_id IN (SELECT source_id FROM nf_preview.source_rows WHERE jurisdiction_id=$1${bounded?' AND event_id=ANY($2::text[])':''})`, bounded?[jurisdictionId,affectedEvents]:[jurisdictionId]);
