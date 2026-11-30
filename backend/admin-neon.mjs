@@ -58,8 +58,8 @@ export async function inviteAdministrator({ database, actor, name, email, origin
     if (!await currentAdministrator(client,actor)) { await client.query('ROLLBACK'); return {status:403,body:{error:'Your administrator access changed. Sign in again.'}}; }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`nf-invite:${email}`]);
     const previous = (await client.query('SELECT * FROM admin_access_grants WHERE email=$1', [email])).rows[0];
-    const latest = (await client.query("SELECT action FROM admin_control_runs WHERE action IN ('admin-access-deleted','admin-invitation') AND summary->>'email'=$1 ORDER BY started_at DESC,id DESC LIMIT 1", [email])).rows[0];
-    const restoring = latest?.action === 'admin-access-deleted';
+    const latest = (await client.query("SELECT action FROM admin_control_runs WHERE action IN ('admin-access-deleted','admin-access-revoked','admin-invitation') AND summary->>'email'=$1 ORDER BY started_at DESC,id DESC LIMIT 1", [email])).rows[0];
+    const restoring = ['admin-access-deleted','admin-access-revoked'].includes(latest?.action);
     if (previous?.last_sent_at && Date.now() - new Date(previous.last_sent_at).getTime() < 60000) { await client.query('ROLLBACK'); return { status: 429, body: { error: 'Please wait a minute before resending.' } }; }
     if (previous?.revoked_at && !restoring) { await client.query('ROLLBACK'); return { status: 409, body: { error: 'This access grant is revoked.' } }; }
     if (restoring) await client.query('UPDATE admin_access_grants SET revoked_at=NULL,accepted_at=NULL,last_sent_at=NULL WHERE email=$1', [email]);

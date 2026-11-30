@@ -6,3 +6,5 @@ export async function DELETE(request) {
   const session=await ownerSession(auth,request.headers);
   return deleteAccessRequest(request,session,values=>deleteAdministrator({...values,database:auth.options.database}));
 }
+
+export const PATCH = DELETE;
