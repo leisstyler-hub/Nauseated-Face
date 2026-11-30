@@ -1,5 +1,6 @@
-// Retrospective inspection evidence only. This is not a persisted award ledger
-// or a reconstruction of historical monthly rankings.
+// Inspection evidence candidates for the persisted award ledger.
+// Clean Plate launch includes verified saved history; other inspection badges
+// retain their November occurrence cutoff. Issue times are assigned by the ledger.
 const definitions = [
   ['clean', 'Clean Plate Award', 6],
   ['comebacks', 'Recent Comebacks', 5],
@@ -69,5 +70,5 @@ export function buildProfilePatches(profile, {today = new Intl.DateTimeFormat('e
     }
   }
   for (const [code,run] of runs) if (run.events.length >= 2) lists.repeats.push(occurrence(run.events,{code,id:`${run.events[0].id}:${code}`,date:run.events[1].date}));
-  return {supported:true,patches:definitions.map(([id,name,sprite]) => ({id,name,sprite,occurrences:lists[id].filter(o=>o.date>=startDate).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))})).filter(p=>p.occurrences.length)};
+  return {supported:true,patches:definitions.map(([id,name,sprite]) => ({id,name,sprite,occurrences:lists[id].filter(o=>id==='clean'?today>=startDate:o.date>=startDate).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))})).filter(p=>p.occurrences.length)};
 }

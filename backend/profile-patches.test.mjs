@@ -60,3 +60,11 @@ test('closure action starts a fourteen-day grace window; records inside it are e
  assert.equal(occurrences(result,'closures')[1].date,'2026-11-01');
  assert.equal(occurrences(result,'closures')[1].id,'a');
 });
+
+test('November Clean Plate launch recognizes verified older perfect inspections without backdating other badges',()=>{
+ const result=buildProfilePatches({jurisdictionId:'wa-king',inspections:[visit('clean-2025','2025-11-05'),visit('clean-july','2026-07-20'),visit('red-june','2026-06-01','5',[finding()]),visit('missing','2026-03-01','')]},{today:'2026-11-30'});
+ assert.deepEqual(occurrences(result,'clean').map(o=>o.inspectionIds),[['clean-july'],['clean-2025']]);
+ assert.equal(occurrences(result,'red').length,0);
+ assert.equal(occurrences(result,'comebacks').length,0);
+ assert.equal(occurrences(buildProfilePatches({jurisdictionId:'wa-king',inspections:[visit('old','2025-11-05')]},{today:'2026-10-31'}),'clean').length,0);
+});

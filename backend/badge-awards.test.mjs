@@ -33,7 +33,7 @@ test('real SQL ledger is idempotent, retains actual issue times, freezes monthly
  const db=new PGlite();const client={query:(sql,p)=>p?db.query(sql,p):db.exec(sql).then(r=>r.at(-1)),release(){}};
  const store=new PostgresStore(productionPool({...client,connect:async()=>client,end:async()=>{}}));
  const row=(id,date,score,description)=>({':id':id,business_id:'TEST',inspection_serial_num:id,inspection_date:date,name:'Fixture Cafe',city:'Seattle',inspection_type:'Routine Inspection/Field Review',inspection_result:'Satisfactory',inspection_score:score,...(description?{violation_description:description,violation_type:'RED',violation_points:'5'}:{})});
- const rows=[row('first','2026-11-01','10','01 - Finding'),row('second','2026-11-15','5','01 - Finding'),row('third','2026-11-29','0')];
+ const rows=[row('first','2026-11-01','10','01 - Finding'),row('second','2026-11-15','5','01 - Finding'),row('third','2026-11-29','0'),row('historical-clean','2026-07-20','0')];
  const run=async(data,at)=>{await importPostgres(store,{snapshot:async scope=>({rows:data,scope,revision:at,urls:[]})},{type:'all'});await store.pool.query("UPDATE nf_preview.refresh_runs SET finished_at=$1 WHERE id=(SELECT max(id) FROM nf_preview.refresh_runs)",[at]);};
  try{
    await store.migrate();await run(rows,'2026-11-30T13:00:00Z');
@@ -41,7 +41,9 @@ test('real SQL ledger is idempotent, retains actual issue times, freezes monthly
    const first=await checkBadgeAwards(store,{now:new Date('2026-11-30T16:00:00Z'),bootstrap:true});assert.equal(first.deferred,false);assert.equal(first.period,'2026-10');
    const {rows:[business]}=await store.pool.query('SELECT id FROM nf_preview.establishments');
    const profile={id:business.id,jurisdictionId:'wa-king'};
-   const history=await readProfilePatchHistory(store,profile);assert.equal(history.patches.find(p=>p.id==='clean').occurrences.length,1);
+   const history=await readProfilePatchHistory(store,profile);assert.equal(history.patches.find(p=>p.id==='clean').occurrences.length,2);
+   const historical=history.patches.find(p=>p.id==='clean').occurrences.find(o=>o.date==='2026-07-20');
+   assert.equal(historical.issuedAt,'2026-11-30T16:00:00.000Z');
    assert.equal(history.patches.find(p=>p.id==='clean').occurrences[0].issuedAt,'2026-11-30T16:00:00.000Z');
    const second=await checkBadgeAwards(store,{now:new Date('2026-11-30T17:00:00Z'),bootstrap:true});assert.equal(second.changed,0);
    assert.deepEqual((await store.pool.query('SELECT source_id,raw_json FROM nf_preview.source_rows ORDER BY source_id')).rows,before.rows);
