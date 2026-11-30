@@ -1,3 +1,4 @@
+import {storageVersion,sourceWriteTable} from './normalized-storage.mjs';
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { Source } from './source.mjs';
@@ -12,7 +13,8 @@ export async function rollbackProbe(pool) {
     return { query: client.query.bind(client), release(error) { discard = error; client.release(error); } };
   } };
   await withTransaction(probePool, async client => {
-    await client.query('UPDATE nf_preview.source_rows SET active=false');
+    const table=sourceWriteTable(await storageVersion(client));
+    await client.query(`UPDATE nf_preview.${table} SET active=false`);
     try { await client.query('SELECT nf_preview.deliberately_missing_recovery_probe()'); }
     catch (error) { expectedFailure = error.code === '42883'; throw error; }
   }).catch(error => { if (discard) throw discard; if (!expectedFailure) throw error; });
