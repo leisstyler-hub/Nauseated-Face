@@ -1,2 +1,2 @@
-import { AdminVerification } from "@/components/AdminVerification";
-export default function VerifyEmailPage() { return <AdminVerification />; }
+import { redirect } from 'next/navigation';
+export default function VerifyEmailPage() { redirect('/admin/forgot-password'); }

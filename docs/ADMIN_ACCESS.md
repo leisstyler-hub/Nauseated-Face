@@ -25,6 +25,16 @@ Use isolated fixtures for privilege checks, invitation expiration, provider-ID b
 
 ## Verification codes (2026-11-27)
 
+Historical behavior below is superseded by the pending reset-link change on `gaia/admin-reset-link` (2026-11-29). Do not describe that candidate as live until managed-provider compatibility is verified and it is deployed.
+
 Admin login and password setup link to `/admin/verify-email`. Invited users enter their email and six-digit Neon verification code there, or request a fresh email-verification code. Link-based emails remain supported. Verification does not grant administrator access: the existing active invitation, verified session and pinned provider identity checks still apply.
 
 Provider contract: https://github.com/neondatabase/website/blob/main/content/docs/auth/guides/plugins/email-otp.md and installed `@neon/auth/dist/adapter-core.d.ts`. Only email-verification OTP send/verify routes are proxied; OTP sign-in and other code types remain unavailable. Browser QA uses intercepted provider responses; real inbox delivery and recipient acceptance require a real-user check.
+
+## Pending reset-link flow (2026-11-29)
+
+The candidate resolves an unexpired `reset-password:<token>` record to its provider user and requires an eligible administrator invitation or legacy owner. It forwards the password reset to Neon and marks only that same, unchanged provider email verified after Neon confirms success. It never accepts an email address as proof, grants access on link opening, or bulk-verifies users. All session authorization and invitation/pinned-ID checks remain in force. Missing, expired, reused, revoked and differently pinned identities fail closed. If verification storage fails after Neon resets the password, request a new link; no verification is assumed.
+
+The code-entry page redirects to password recovery, and the admin proxy no longer exposes OTP routes. The provider may still send unused signup-verification emails until its configuration is updated separately. Before release, verify the managed `neon_auth.verification` schema/token representation, database privileges, and a real provider reset followed by password sign-in. Local fixture tests alone do not establish those provider properties.
+
+Source: https://neon.com/docs/auth/authentication-flow and installed `better-auth/dist/api/routes/password.mjs`. Provider schema access diagnostic was rejected by automatic approval review; no production diagnostic deployment or account changes occurred.
