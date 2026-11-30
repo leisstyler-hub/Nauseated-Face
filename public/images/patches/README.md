@@ -1,0 +1,8 @@
+﻿# History patch artwork
+
+Approved reference: OUTBOX/NAUSEATED_FACE_BADGES/BADGE_CONCEPTS_V2.png in the Buzz workspace, approved by Tyler in thread cb5363d78929a23634837901d7bd460eb99c3a87b993e1041689edba3ed098a7.
+
+Generated using the built-in image_gen tool on November 30, 2026, with transparent_background=true and the approved PNG as referenced_image_paths. Original output: C:/Users/leiss/.codex/generated_images/01a22cdb-b5e8-74f3-845e-01e64d232d09/exec-10bb80b9-c852-4124-adf2-d5f145f5a6ca.png. Encoded as WebP quality90 (576120 bytes), preserving alpha. The grid is rendered as a CSS sprite; live counters and accessible names remain HTML text.
+
+Prompt:
+Prepare the attached approved embroidered restaurant patches as a production transparent PNG sprite atlas. Preserve patch icons, matte fabric colors, thick stitched border and exact category text. Output 1536x1024, exactly FOUR equal columns and TWO equal rows of 384x512 cells. Each patch centered inside its own cell with generous transparent margin and no overlap. All patches same scale roughly 320px wide x410px tall. Row 1 left to right: MONTHLY HALL OF SHAME, RED VIOLATION REPORT, REPEAT OFFENDERS, CLOSED KITCHEN WATCH. Row 2: MOST VIOLATIONS, RECENT COMEBACKS, CLEAN PLATE AWARD, CLEAN PLATE AWARD duplicate. Remove ALL x1/x2 counters entirely and leave an empty dark fabric counter compartment below the horizontal stitching on every patch. Keep lower compartment empty so real HTML count can overlay it. Only patches and alpha transparency; remove title, footer, cream background, shadows outside silhouette. Actual transparent background, precise aligned grid, no surrounding labels. This is a production image edit of supplied artwork, not a UI screen.

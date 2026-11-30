@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Establishment } from "@/lib/locations";
 import { formatInspectionDate, titleCase } from "@/lib/format";
+import {OfficialResultBadge} from './OfficialResultBadge';
 
 
 export function EstablishmentCard({ establishment, stateSlug }: { establishment: Establishment; stateSlug: string }) {
@@ -19,6 +20,7 @@ export function EstablishmentCard({ establishment, stateSlug }: { establishment:
           </p>
         </div>
       </div>
+      {e.latestResult&&<div className="mt-1"><OfficialResultBadge result={e.latestResult}/></div>}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
         {e.latestInspectionDate && <span>Latest inspection {formatInspectionDate(e.latestInspectionDate)}</span>}
         <span>
