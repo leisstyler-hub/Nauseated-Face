@@ -1,7 +1,8 @@
 import {pageCategory} from '../../backend/traffic-categories.mjs';
+import {analyticsChoice,privacyRevision} from './analytics-preference';
 let queue=Promise.resolve();
 export function trafficAllowed(){
- try{return !location.pathname.startsWith('/admin')&&!location.pathname.startsWith('/api')&&location.pathname!=='/maintenance'&&!navigator.webdriver&&navigator.doNotTrack!=='1'&&!(navigator as Navigator&{globalPrivacyControl?:boolean}).globalPrivacyControl&&localStorage.getItem('nf-analytics-opt-out')!=='true';}catch{return false;}
+ try{return !location.pathname.startsWith('/admin')&&!location.pathname.startsWith('/api')&&location.pathname!=='/maintenance'&&!navigator.webdriver&&analyticsChoice()==='allow';}catch{return false;}
 }
 function contentKey(path:string){return /^\/(restaurants|rankings|inspections)\/[A-Za-z0-9-]+(?:\/[A-Za-z0-9-]+)?$/.test(path)&&path.length<=180?path:'unknown';}
 function source(){
@@ -22,6 +23,7 @@ export function trackTraffic(action='pageview',target=location.pathname){
  const rawArea=document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith('nf-area='))?.slice(8)??'';
  const area=/^[a-z-]+\/[a-z0-9-]+$/.test(rawArea)&&rawArea.length<=120?rawArea:'unknown';
  const body={eventId:crypto.randomUUID(),category:pageCategory(path),action,area,content:contentKey(target),device:innerWidth<640?'phone':innerWidth<1024?'tablet':'desktop',source:source()};
- queue=queue.then(async()=>{if(trafficAllowed())await fetch('/api/traffic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true});}).catch(()=>{});
+ const revision=privacyRevision();
+ queue=queue.then(async()=>{if(revision===privacyRevision()&&trafficAllowed())await fetch('/api/traffic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true});}).catch(()=>{});
  }catch{/* Collection must never interrupt a public action. */}
 }

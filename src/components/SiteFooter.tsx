@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {PrivacyChoicesLink} from './AnalyticsPreference';
 
 const LEGAL_LINKS = [
   { href: "/about", label: "About" },
@@ -23,6 +24,7 @@ export function SiteFooter() {
         </p>
 
         <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
+          <PrivacyChoicesLink />
           {LEGAL_LINKS.map((link) => (
             <Link
               key={link.href}

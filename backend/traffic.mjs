@@ -1,5 +1,8 @@
-import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import {readVisitor} from './traffic-visitor.mjs';
+export {signVisitor,readVisitor} from './traffic-visitor.mjs';
 import { trafficInsights } from './traffic-insights.mjs';
+import {CONSENT_COOKIE,cookieValue,readConsent,clearVisitor} from './analytics-consent.mjs';
 export { pageCategory } from './traffic-categories.mjs';
 
 export const TRAFFIC_SCHEMA = `
@@ -31,13 +34,6 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 const CATEGORIES=new Set(['home','search','locations','inspection','restaurant','city','ranking','about','privacy','other']);
 const COOKIE='nf-visitor';
 export const TRAFFIC_TIMEZONE='America/Los_Angeles';
-export function signVisitor(id,key){return id+'.'+createHmac('sha256',key).update('traffic:'+id).digest('hex');}
-export function readVisitor(value,key){
- if(!value||!key)return null;
- const [id,signature]=value.split('.');if(!UUID.test(id??'')||!/^[a-f0-9]{64}$/.test(signature??''))return null;
- const expected=Buffer.from(signVisitor(id,key).split('.')[1]);const actual=Buffer.from(signature);
- return timingSafeEqual(expected,actual)?id:null;
-}
 export function excludedTraffic(headers){
  return headers.get('dnt')==='1'||headers.get('sec-gpc')==='1'||headers.get('x-nf-smoke-test')==='true'
   ||/(?:^|;\s*)(?:__Secure-)?nf-admin\.session_token=/.test(headers.get('cookie')??'')
@@ -67,16 +63,20 @@ export async function trafficRequest(request,key,record){
  const reply=(status,body)=>body?Response.json(body,{status,headers}):new Response(null,{status,headers});
  if(request.headers.get('origin')!==new URL(request.url).origin)return reply(403,{error:'Invalid request origin'});
  if(excludedTraffic(request.headers))return reply(204);
+ if(readConsent(cookieValue(request.headers,CONSENT_COOKIE),key)!=='allow'){
+  const response=reply(204);response.headers.set('Set-Cookie',clearVisitor(request.url));return response;
+ }
  if(!key||key.length<32)return reply(503,{error:'Traffic collection unavailable'});
  if(!request.headers.get('content-type')?.startsWith('application/json')||Number(request.headers.get('content-length')??0)>1024)return reply(400,{error:'Invalid request'});
  try{
   let body;try{const raw=await request.text();if(raw.length>1024)return reply(400,{error:'Invalid traffic event'});body=JSON.parse(raw);}catch{return reply(400,{error:'Invalid traffic event'});}
   if(!body||typeof body!=='object'||Array.isArray(body)||!UUID.test(body.eventId??'')||!CATEGORIES.has(body.category)||!validDimensions(body))return reply(400,{error:'Invalid traffic event'});
   const value=(request.headers.get('cookie')??'').split(';').map(s=>s.trim()).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
-  const visitorId=readVisitor(value,key)??randomUUID();
+  const visitorId=readVisitor(value,key);
+  if(!visitorId)return reply(204);
   await record({...body,visitorId});
   const response=reply(204);
-  response.headers.set('Set-Cookie',`${COOKIE}=${signVisitor(visitorId,key)}; Path=/; Max-Age=15552000; HttpOnly; SameSite=Lax${new URL(request.url).protocol==='https:'?'; Secure':''}`);
+
   return response;
  }catch{return reply(503,{error:'Traffic collection unavailable'});}
 }
