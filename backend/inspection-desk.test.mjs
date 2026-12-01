@@ -54,3 +54,18 @@ test('clean plate rewards five consecutive zero-point routines rather than a thr
  const items=report([business('long',visits),business('short',[event('2025-01-01','0'),event('2026-01-01','0')])]).categories.find(c=>c.id==='clean').items;
  assert.equal(items[0].id,'long');assert.equal(items[0].cleanStreak,5);assert.equal(items[0].history.length,6);assert.equal(items[1].cleanStreak,2);
 });
+
+test('leap-day yearly cutoffs clamp to February 28 and include that boundary',()=>{
+ const r=buildInspectionDesk([business('boundary',[event('2022-02-28','10',{violations:[{description:'0200 - finding',type:'RED'}]}),event('2023-02-28','0')])],{strategy:'king_county_points',today:'2024-02-29'});
+ assert.equal(r.categories.find(c=>c.id==='red').items.length,1);
+ assert.match(r.categories.find(c=>c.id==='red').period,/2022-02-28/);
+ for(const id of ['red','repeats','clean'])assert.match(r.categories.find(c=>c.id===id).period,/2023-02-28/);
+});
+
+test('later saved visits provide dated context without replacing routine comparisons',()=>{
+ const r=report([business('a',[event('2026-09-01','50',{violations:[{description:'0200 - finding',type:'RED'}]}),event('2026-10-20','20'),event('2026-11-01','0',{fields:{inspection_type:'Return Inspection',inspection_score:'0',inspection_result:'Satisfactory'}}),event('2026-12-01','99')])]);
+ const item=r.categories.find(c=>c.id==='red').items[0];
+ assert.equal(item.date,'2026-10-20');assert.equal(item.count,0);
+ assert.deepEqual(item.laterVisit,{date:'2026-11-01',type:'Return Inspection',score:0,result:'Satisfactory',count:0});
+ assert.equal(r.categories.find(c=>c.id==='comebacks').items[0].change,30);
+});
