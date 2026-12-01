@@ -2,8 +2,7 @@ import { getAdminAuth } from '../../../../backend/admin-auth.mjs';
 import { recordPageView,trafficRequest } from '../../../../backend/traffic.mjs';
 export async function POST(request){
  try{
-  const auth=getAdminAuth();
-  return trafficRequest(request,process.env.BETTER_AUTH_SECRET,event=>recordPageView(auth.options.database,event));
+  return trafficRequest(request,process.env.BETTER_AUTH_SECRET,event=>recordPageView(getAdminAuth().options.database,event));
  }catch{return Response.json({error:'Traffic collection unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});}
 }
 export async function DELETE(request){

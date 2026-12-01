@@ -1,3 +1,4 @@
+import {signConsent} from './analytics-consent.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
@@ -49,14 +50,14 @@ test('visitor signatures, privacy signals, smoke/admin/bot exclusions and catego
 });
 
 test('public collector validates origin and payload before writing; excluded browsers never get identifiers',async()=>{
- const request=(body,extra={})=>new Request('https://site.test/api/traffic',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json',...extra},body:JSON.stringify(body)});
+ const request=(body,extra={})=>new Request('https://site.test/api/traffic',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json',cookie:'nf-analytics-consent='+signConsent('allow','synthetic-traffic-key-of-at-least-32-characters')+'; nf-visitor='+signVisitor(visitor,'synthetic-traffic-key-of-at-least-32-characters'),...extra},body:JSON.stringify(body)});
  let calls=0;const record=async()=>{calls++;};
  const body={eventId:event(20),category:'home'};
  const key='synthetic-traffic-key-of-at-least-32-characters';
  assert.equal((await trafficRequest(request(body,{origin:'https://other.test'}),key,record)).status,403);
  assert.equal((await trafficRequest(request({...body,category:'private-data'}),key,record)).status,400);
  const excluded=await trafficRequest(request(body,{dnt:'1'}),key,record);assert.equal(excluded.status,204);assert.equal(excluded.headers.get('set-cookie'),null);assert.equal(calls,0);
- const ok=await trafficRequest(request(body),key,record);assert.equal(ok.status,204);assert.match(ok.headers.get('set-cookie'),/HttpOnly/);assert.match(ok.headers.get('set-cookie'),/Secure/);assert.equal(calls,1);
+ const ok=await trafficRequest(request(body),key,record);assert.equal(ok.status,204);assert.equal(ok.headers.get('set-cookie'),null);assert.equal(calls,1);
  const failed=await trafficRequest(request(body),key,async()=>{throw Error('private');});assert.equal(failed.status,503);assert.equal(failed.headers.get('set-cookie'),null);
 });
 
@@ -90,7 +91,7 @@ test('growth dimensions and actions preserve page counts and mature return cohor
 
 test('collector rejects malformed dimensions and excludes Neon administrators',async()=>{
  const key='synthetic-traffic-key-of-at-least-32-characters';let calls=0;
- const req=body=>new Request('https://site.test/api/traffic',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify(body)});
+ const req=body=>new Request('https://site.test/api/traffic',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json',cookie:'nf-analytics-consent='+signConsent('allow','synthetic-traffic-key-of-at-least-32-characters')+'; nf-visitor='+signVisitor(visitor,'synthetic-traffic-key-of-at-least-32-characters')},body:JSON.stringify(body)});
  for(const extra of [{area:null},{content:'/admin/reset-token'},{source:'https://private.test/?email=x'},{action:'password_submit'},{device:'fingerprint'},{query:'private'}]){
   assert.equal((await trafficRequest(req({eventId:event(200),category:'home',...extra}),key,async()=>calls++)).status,400);
  }
@@ -137,6 +138,6 @@ test('30-day retention remains measurable when the activity range is today',asyn
 test('collector preserves native uppercase inspection identifiers without query strings',async()=>{
  const key='synthetic-traffic-key-of-at-least-32-characters';const body={eventId:event(601),category:'inspection',action:'full_report_click',content:'/inspections/PFE-PR-3129577/PFE-DAQ8KWWRJ'};
  let stored;
- const response=await trafficRequest(new Request('https://site.test/api/traffic',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify(body)}),key,async event=>{stored=event;});
+ const response=await trafficRequest(new Request('https://site.test/api/traffic',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json',cookie:'nf-analytics-consent='+signConsent('allow','synthetic-traffic-key-of-at-least-32-characters')+'; nf-visitor='+signVisitor(visitor,'synthetic-traffic-key-of-at-least-32-characters')},body:JSON.stringify(body)}),key,async event=>{stored=event;});
  assert.equal(response.status,204);assert.equal(stored.content,body.content);
 });
