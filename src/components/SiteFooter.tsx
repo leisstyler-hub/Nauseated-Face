@@ -1,45 +1,5 @@
-import Link from "next/link";
+import Image from 'next/image';
+import Link from 'next/link';
 import {PrivacyChoicesLink} from './AnalyticsPreference';
-
-const LEGAL_LINKS = [
-  { href: "/about", label: "About" },
-  { href: "/methodology", label: "Data Methodology" },
-  { href: "/corrections", label: "Corrections Policy" },
-  { href: "/terms", label: "Terms of Use" },
-  { href: "/privacy", label: "Privacy Policy" },
-  { href: "/contact", label: "Contact / Right to Respond" },
-];
-
-export function SiteFooter() {
-  return (
-    <footer className="border-t border-card-border bg-card">
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <p className="max-w-3xl text-sm leading-relaxed text-muted">
-          Nauseated Face is an independent, satirical food-safety publication.
-          It is <strong className="text-foreground">not affiliated with, endorsed by, or operated by</strong>{" "}
-          any government agency. Inspection findings come from the responsible health authority&apos;s public records,
-          identified on each report. Historical results do not establish current conditions.{" "}
-          <Link href="/coverage" className="font-medium text-nausea underline underline-offset-2">View sources and coverage</Link>.
-
-        </p>
-
-        <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
-          <PrivacyChoicesLink />
-          {LEGAL_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="text-muted transition-colors hover:text-foreground"
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-
-        <p className="mt-8 text-xs text-muted">
-          © 2026 Nauseated Face. Not affiliated with any government agency or Hugging Face.
-        </p>
-      </div>
-    </footer>
-  );
-}
+const groups=[{title:'Explore',links:[['/king-county','King County'],['/nyc','New York City'],['/most-nauseating','Most Nauseating'],['/closures','Closures'],['/badges','Badges'],['/search','Search'],['/locations','All locations']]},{title:'How it works',links:[['/methodology','Methodology'],['/coverage','Sources & coverage'],['/corrections','Corrections policy'],['/contact','Right to respond']]},{title:'About',links:[['/about','About'],['/privacy','Privacy'],['/terms','Terms'],['/contact','Contact']]}];
+export function SiteFooter(){return <footer className="site-footer"><div className="discovery-wrap site-footer-columns"><div><Link href="/" className="site-footer-brand"><Image src="/micah/nf-face-64.webp" width={32} height={32} alt=""/><span className="site-wordmark">Nauseated Face</span></Link><p>An independent, satirical food-safety publication built on official public inspection records. <strong>Not affiliated with, endorsed by, or operated by any government agency.</strong> Each finding is shown as the health department recorded it. Inspections are snapshots of one day; past results do not establish current conditions.</p></div>{groups.map(group=><nav key={group.title} aria-label={group.title}><h2>{group.title}</h2>{group.links.map(([href,label])=><Link key={href} href={href}>{label}</Link>)}{group.title==='About'&&<PrivacyChoicesLink/>}</nav>)}</div><p className="discovery-wrap site-copyright">© 2026 Nauseated Face. Not affiliated with any government agency or Hugging Face.</p></footer>;}

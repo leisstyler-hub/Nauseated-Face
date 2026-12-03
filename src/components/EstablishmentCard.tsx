@@ -7,7 +7,7 @@ import {OfficialResultBadge} from './OfficialResultBadge';
 export function EstablishmentCard({ establishment, stateSlug }: { establishment: Establishment; stateSlug: string }) {
   const e = establishment;
   return (
-    <article className="flex flex-col gap-2 rounded-xl border border-card-border bg-card p-5">
+    <article className="establishment-card flex flex-col gap-2 rounded-xl border border-card-border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-lg font-bold leading-snug">
