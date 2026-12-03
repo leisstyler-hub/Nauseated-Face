@@ -6,10 +6,12 @@ import { STATUS_LABEL, getStates, getSourceCoverage } from "@/lib/locations";
 import {guestsEnabled} from '@/lib/guests';
 
 const NAV_LINKS = [
+  { href: "/king-county", label: "King County" },
+  { href: "/nyc", label: "NYC" },
+  { href: "/most-nauseating", label: "Most Nauseating" },
+  { href: "/closures", label: "Closures" },
+  { href: "/badges", label: "Badges" },
   { href: "/search", label: "Search" },
-  { href: "/#rankings", label: "Rankings" },
-  { href: "/locations", label: "Cities" },
-  { href: "/about", label: "About" },
 ];
 
 export async function SiteHeader() {
@@ -30,17 +32,17 @@ export async function SiteHeader() {
     })),
   }));
   return (
-    <header className="sticky top-0 z-40 border-b border-card-border bg-background/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header className="site-header sticky top-0 z-40 border-b border-card-border bg-background/90 backdrop-blur">
+      <div className="site-header-inner">
         <Link href="/" aria-label="Nauseated Face home" className="flex items-center gap-2">
           <span className="text-2xl sm:text-3xl" aria-hidden>
             <Face />
           </span>
-          <span className="hidden text-base font-extrabold tracking-tight min-[400px]:inline sm:text-lg">
+          <span className="site-wordmark">
             Nauseated Face
           </span>
         </Link>
-        <nav className="hidden items-center gap-6 text-sm font-medium text-muted md:flex">
+        <nav className="site-desktop-nav" aria-label="Main navigation">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -53,13 +55,7 @@ export async function SiteHeader() {
         </nav>
         <div className="flex items-center gap-2">
           {guestsEnabled()&&<Link href="/account" className="inline-flex min-h-11 items-center rounded-full border border-card-border bg-card px-3 text-xs font-bold sm:text-sm">Account</Link>}
-          <Link
-            href="/search"
-            aria-label="Search restaurants"
-            className="rounded-full border border-card-border bg-card px-3 py-1.5 text-sm font-semibold transition-colors hover:border-nausea md:hidden"
-          >
-            <span aria-hidden>🔍</span>
-          </Link>
+          <details className="site-mobile-menu"><summary>Menu</summary><nav aria-label="Mobile navigation">{NAV_LINKS.map(link=><Link key={link.href} href={link.href}>{link.label}</Link>)}<Link href="/locations">All locations</Link><Link href="/methodology">How it works</Link></nav></details>
           <LocationSelector states={states} initialArea={area.key} regionInspectionCount={source?.enabled ? source.inspectionCount : 0} />
         </div>
       </div>

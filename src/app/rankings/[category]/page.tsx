@@ -6,11 +6,13 @@ import {loadInspectionDesk} from '@/lib/inspection-desk';
 import {CategoryReport} from '@/components/CategoryReport';
 import {ChooseCityButton} from '@/components/ChooseCityButton';
 import {SearchBox} from '@/components/SearchBox';
-interface Props{params:Promise<{category:string}>}
+interface Props{params:Promise<{category:string}>;searchParams:Promise<{area?:string|string[]}>}
 export async function generateMetadata({params}:Props):Promise<Metadata>{const category=findDeskCategory((await params).category);return category?{title:category.name,description:category.summary,alternates:{canonical:`/rankings/${category.slug}`}}:{title:'Category not found'};}
-export default async function InspectionCategoryPage({params}:Props){
+export default async function InspectionCategoryPage({params,searchParams}:Props){
  const category=findDeskCategory((await params).category);if(!category)notFound();
- const {area,report,unavailable}=await loadInspectionDesk();
+ const requested=(await searchParams).area;
+ const fixedArea=typeof requested==='string'?requested.slice(0,512):undefined;
+ const {area,report,unavailable}=await loadInspectionDesk(0,fixedArea);
  const searchHref=`/search?${new URLSearchParams({state:area.stateCode,city:area.city,jurisdiction:area.jurisdictionId})}`;
  return <>
   <section className="category-hero mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
@@ -22,6 +24,6 @@ export default async function InspectionCategoryPage({params}:Props){
    <div className="category-actions my-6 flex flex-wrap gap-3"><Link href="/#rankings" className="secondary-button">All categories</Link><Link href={searchHref} className="secondary-button">Search restaurants</Link><ChooseCityButton/></div>
    <SearchBox state={area.stateCode} city={area.city} jurisdiction={area.jurisdictionId}/>
   </section>
-  {area.selected?<CategoryReport key={`${area.key}-${category.id}`} report={report} categoryId={category.id} areaKey={area.key} areaLabel={area.label} region={area.jurisdictionId==='wa-king'&&area.city?{key:'washington/greater-seattle',label:'Greater Seattle'}:null} unavailable={unavailable}/>:<section className="categories"><div className="empty-state"><h2 className="text-xl font-bold">Choose a city to explore this category</h2><p className="my-4 text-muted">The report follows your selected area. No city or restaurant is chosen for you.</p><ChooseCityButton/></div></section>}
+  {area.selected?<CategoryReport key={`${area.key}-${category.id}`} report={report} categoryId={category.id} areaKey={area.key} fixedAreaKey={fixedArea} areaLabel={area.label} region={!fixedArea&&area.jurisdictionId==='wa-king'&&area.city?{key:'washington/greater-seattle',label:'Greater Seattle'}:null} unavailable={unavailable}/>:<section className="categories"><div className="empty-state"><h2 className="text-xl font-bold">Choose a city to explore this category</h2><p className="my-4 text-muted">The report follows your selected area. No city or restaurant is chosen for you.</p><ChooseCityButton/></div></section>}
  </>;
 }

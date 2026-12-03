@@ -1,47 +1,15 @@
-import { getHomeArea } from "@/lib/home-area";
-import Link from "next/link";
-import { Face } from "@/components/Face";
-import { SearchBox } from "@/components/SearchBox";
-import { ChooseCityButton } from "@/components/ChooseCityButton";
+import Image from 'next/image';
+import {getHomeArea} from '@/lib/home-area';
+import {getStates} from '@/lib/locations';
+import Link from 'next/link';
+import {SearchBox} from './SearchBox';
+
 export async function Hero() {
-  const area = await getHomeArea();
-  return (
-    <section className="hero">
-      <div className="hero-copy">
-        <h1>
-          The food-safety watchdog
-          <br />
-          <span className="text-nausea">
-            no one asked for.
-          </span>
-        </h1>
-        <p className="hero-description">
-          Real inspections. Real disgusting. Explore official food inspection records from the cities we cover, with each health department&apos;s findings, dates, and scoring kept in context.
-        </p>
-        <div className="my-2">
-          <SearchBox clearOnNavigate state={area.stateCode} city={area.city} jurisdiction={area.jurisdictionId} />
-        </div>
-        <div className="hero-actions">
-          {area.selected ? <a href="#worst" className="primary-button">
-            Meet this week&apos;s worst <span aria-hidden>↗</span>
-          </a> : <ChooseCityButton/>}
-          <Link href="/methodology" className="secondary-button">
-            The facts behind the face
-          </Link>
-        </div>
-        <p className="text-xs text-muted">
-          Independent. Not affiliated with any health department. Now serving{" "}
-          <Link href="/locations" className="text-nausea underline">verified locations</Link> — more cities on the way.
-        </p>
-      </div>
-      <div className="hero-mascot" aria-hidden="true">
-        <span><Face /></span>
-        <p>
-          PUBLIC RECORDS.
-          <br />
-          THE FULL PICTURE.
-        </p>
-      </div>
-    </section>
-  );
+ const [area,states]=await Promise.all([getHomeArea(),getStates()]);
+ const washington=states.find(state=>state.code==='WA');
+ const cities=washington?.cities.filter(city=>city.jurisdictionId==='wa-king').sort((a,b)=>b.inspectionCount-a.inspectionCount||a.name.localeCompare(b.name))??[];
+ return <section className="hero discovery-hero"><div className="hero-copy"><p className="eyebrow text-nausea">Official inspection records · In plain English</p><h1>The food-safety watchdog <span className="text-nausea">no one asked for.</span></h1><p className="hero-description">Real inspections. Real findings. Explore what health departments recorded, follow the inspection history, and get the full picture before you eat.</p><div className="discovery-search"><SearchBox clearOnNavigate state={area.stateCode} city={area.city} jurisdiction={area.jurisdictionId} placeholder="Search a restaurant, city, or address"/></div>
+  <p className="discovery-picker-label">Pick a city — no location access needed</p><nav className="discovery-chips" aria-label="Browse inspection locations"><Link className="featured" href="/king-county">All King County</Link>{cities.map(city=><Link key={city.slug} href={`/${washington!.slug}/${city.slug}`}>{city.name}</Link>)}<Link href="/nyc">New York City</Link><Link href="/locations">All locations →</Link></nav>
+  {area.selected&&<p className="discovery-note">Search area: {area.label}. <Link href="/search?state=&city=&jurisdiction=">Search all covered locations →</Link></p>}
+ </div><div className="discovery-mascot"><Image src="/micah/mascot-512.webp" width={512} height={512} sizes="(max-width: 767px) 160px, (max-width: 1023px) 30vw, 420px" alt="The Nauseated Face mascot, looking queasy" priority/></div></section>;
 }
