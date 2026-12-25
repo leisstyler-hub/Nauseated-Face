@@ -16,7 +16,7 @@ async function WebsiteShell({ children }: { children: React.ReactNode }) {
     <a className="site-skip" href="#main">Skip to content</a>
     <Suspense fallback={<header className="h-16 border-b border-card-border" />}><SiteHeader /></Suspense>
     <main id="main" className="flex flex-1 flex-col"><Suspense fallback={<p className="p-8 text-muted">Loading official records...</p>}>{children}</Suspense></main>
-    <SiteFooter />
+    <Suspense fallback={null}><SiteFooter /></Suspense>
     <AnalyticsBanner />
   </>;
 }
