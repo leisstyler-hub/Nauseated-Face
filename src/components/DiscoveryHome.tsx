@@ -6,8 +6,12 @@ import {DiscoveryPanel} from './DiscoveryRecords';
 import {loadKingCountyDiscovery} from '@/lib/inspection-desk';
 import {getSourceCoverage} from '@/lib/locations';
 import {formatInspectionDate} from '@/lib/format';
+import {getHomeArea} from '@/lib/home-area';
+import {RegionalDiscovery} from './RegionalDiscovery';
 
 export async function DiscoveryHome() {
+ const area=await getHomeArea();
+ if(area.jurisdictionId==='ny-nyc')return <div className="discovery-home"><Hero/><RegionalDiscovery jurisdictionId="ny-nyc"/></div>;
  const [{report,unavailable},sources]=await Promise.all([loadKingCountyDiscovery(),getSourceCoverage().catch(()=>[])]);
  const categories=report?.categories??[];
  const active=sources.filter(source=>source.enabled&&source.inspectionCount>0);

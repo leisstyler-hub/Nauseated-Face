@@ -39,3 +39,12 @@ test('pagination route validates input and passes explicit area through with pri
  for(const query of ['category=closures&offset=-1','category=unknown&offset=0',`category=closures&area=${'x'.repeat(513)}`])assert.equal((await GET(new Request('https://example.test/api/inspection-desk?'+query))).status,400);
  assert.equal(calls.length,1);
 });
+
+test('NYC explicit area selects its native strategy and scoped history',async()=>{
+ const nyStates=[{code:'NY',name:'New York',slug:'new-york',cities:[{slug:'new-york-city',name:'New York City',jurisdictionId:'ny-nyc',jurisdictionName:'New York City',covered:true}]}];
+ const reads=[];
+ const dependencies={cacheLife(){},cacheTag(){},getHomeArea:async()=>({}),openSiteStore:()=>({inspectionDeskHistory:async scope=>{reads.push(scope);return [];},close:async()=>{}}),savedStorageEnabled:()=>true,buildInspectionDesk,deskStrategy,pacificDate,JURISDICTIONS,getSourceCoverage:async()=>[],getStates:async()=>nyStates,connection:async()=>{},resolveHomeArea};
+ const {loadInspectionDesk}=compile('../src/lib/inspection-desk.ts',dependencies,['loadInspectionDesk']);
+ const result=await loadInspectionDesk(0,'new-york/new-york-city');
+ assert.equal(result.report.supported,true);assert.deepEqual(result.report.categories.map(c=>c.id),['monthly','closures']);assert.equal(reads[0].jurisdictionId,'ny-nyc');
+});

@@ -19,8 +19,12 @@ export async function runPartitionedBackfill(store,{releaseId,id,directory='.dat
  const inventoryUrl=`${origin}/resource/${dataset}.json?${new URLSearchParams({'$select':`count(*) AS count,min(${dateField}) AS first,max(${dateField}) AS last`})}`;
  const inventory=(await source.json(inventoryUrl))[0];
  if(!Number.isSafeInteger(before.rowsUpdatedAt)||!inventory?.first||!inventory?.last)throw Error('Missing complete-source inventory');
+ const monthsUrl=`${origin}/resource/${dataset}.json?${new URLSearchParams({'$select':`date_trunc_ym(${dateField}) AS month,count(*) AS count`,'$group':`date_trunc_ym(${dateField})`,'$order':'month','$limit':'5000'})}`;
+ const monthRows=await source.json(monthsUrl);
+ if(!Array.isArray(monthRows))throw Error('Missing source month inventory');
+ const months=monthRows.map(m=>({month:String(m.month??'').slice(0,10),count:Number(m.count)}));
  await captureBackfillBackup(store,releaseId,id);
- const result=await runWindowBackfill(store,{jurisdictionId:id,revision:String(before.rowsUpdatedAt),rowCount:Number(inventory.count),firstDate:inventory.first.slice(0,10),lastDate:inventory.last.slice(0,10),source,policyId:releaseId,
+ const result=await runWindowBackfill(store,{jurisdictionId:id,revision:String(before.rowsUpdatedAt),rowCount:Number(inventory.count),firstDate:inventory.first.slice(0,10),lastDate:inventory.last.slice(0,10),months,source,policyId:releaseId,
   verifyRevision:async()=>{const after=await source.json(metadata);return after.rowsUpdatedAt===before.rowsUpdatedAt;},onWindow:p=>console.log(JSON.stringify({backfillWindow:p}))});
  const [profile]=(await store.pool.query('SELECT state_code,slug FROM nf_preview.establishments WHERE jurisdiction_id=$1 ORDER BY latest_inspection_date DESC NULLS LAST LIMIT 1',[id])).rows;
  if(!profile)throw Error('Full backfill produced no public establishment');

@@ -9,10 +9,11 @@ export const adapter = {
     return {snapshot:async scope=>{const s=await source.snapshot(scope);return {...s,rows:s.rows.map(row=>adapter.normalize(row))};}};
   },
   normalize(raw) {
-    if ([':id','camis','dba','building','street','boro','inspection_type','action'].some(f=>typeof raw[f]!=='string'||!raw[f].trim()) || !/^\d{4}-\d{2}-\d{2}T/.test(raw.inspection_date??'') || raw.inspection_date.slice(0,10)<='1900-01-01') throw new Error('NYC requires valid business/event identity and inspected date');
+    if ([':id','camis','dba','street','boro','inspection_type','action'].some(f=>typeof raw[f]!=='string'||!raw[f].trim()) || !/^\d{4}-\d{2}-\d{2}T/.test(raw.inspection_date??'') || raw.inspection_date.slice(0,10)<='1900-01-01') throw new Error('NYC requires valid business/event identity and inspected date');
+    if(raw.building!==undefined&&typeof raw.building!=='string')throw new Error('Unknown NYC building number');
     if(raw.score!==undefined&&(!/^\d+$/.test(raw.score)||!Number.isSafeInteger(Number(raw.score))))throw new Error('Unknown NYC native score');
     return {':id':raw[':id'],':original':raw,business_id:raw.camis,inspection_serial_num:JSON.stringify(config.eventFields.map(f=>raw[f])),
-      inspection_date:raw.inspection_date,name:raw.dba,address:`${raw.building} ${raw.street}`,city:'New York City',zip_code:raw.zipcode??'',
+      inspection_date:raw.inspection_date,name:raw.dba,address:[raw.building,raw.street].filter(value=>value?.trim()).join(' '),city:'New York City',zip_code:raw.zipcode??'',
       inspection_type:raw.inspection_type,inspection_result:raw.action,inspection_score:raw.score??'',inspection_grade:raw.grade??'',
       latitude:raw.latitude??'',longitude:raw.longitude??'',violation_description:raw.violation_description??'',violation_type:raw.critical_flag??'',violation_code:raw.violation_code??''};
   },
