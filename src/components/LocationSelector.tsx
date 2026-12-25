@@ -34,9 +34,10 @@ function rememberArea(value: string) {
   document.cookie = `nf-area=${value}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
 
-export function LocationSelector({ states, initialArea = "", regionInspectionCount = 0 }: { states: SelectorState[]; initialArea?: string; regionInspectionCount?: number }) {
+export function LocationSelector({ states, initialArea = "" }: { states: SelectorState[]; initialArea?: string }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [selectedState, setSelectedState] = useState("");
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
   const [nearby, setNearby] = useState<(SelectorCity & { state: SelectorState; miles: number })[]>([]);
@@ -48,7 +49,7 @@ export function LocationSelector({ states, initialArea = "", regionInspectionCou
   const router = useRouter();
 
   useEffect(() => {
-    const show = () => setOpen(true);
+    const show = () => { setSelectedState(""); setFilter(""); window.scrollTo({top: 0}); setOpen(true); };
     window.addEventListener('nf-open-location', show);
     return () => window.removeEventListener('nf-open-location', show);
   }, []);
@@ -132,7 +133,7 @@ export function LocationSelector({ states, initialArea = "", regionInspectionCou
         type="button"
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { if (!open) { setSelectedState(""); setFilter(""); } setOpen((v) => !v); }}
         className="flex items-center gap-1.5 rounded-full border border-card-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-nausea sm:text-sm"
       >
         <span aria-hidden>📍</span>
@@ -161,38 +162,17 @@ export function LocationSelector({ states, initialArea = "", regionInspectionCou
             id={`${listId}-filter`}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
-            placeholder="Search states or cities…"
+            placeholder={selectedState ? "Search cities…" : "Search states or cities…"}
             autoFocus
             className="mb-3 w-full rounded-lg border border-card-border bg-card px-3 py-2 text-sm outline-none focus:border-nausea"
           />
-          {(!needle || 'greater seattle king county'.includes(needle)) && <Link href="/" prefetch={false} onClick={() => pick({code:'WA',name:'Washington',slug:'washington',cities:[]},{name:'Greater Seattle',slug:'greater-seattle',statusLabel:'King County cities',covered:true,latitude:null,longitude:null})} className="mb-3 block rounded-lg border border-nausea/40 bg-nausea-soft px-3 py-3 text-sm font-bold text-nausea">Greater Seattle<span className="mt-1 block text-xs font-normal text-muted">King County cities together{regionInspectionCount>0 ? ` · ${regionInspectionCount.toLocaleString("en-US")} inspections` : ""}</span></Link>}
-          {filtered.map((state) => (
-            <div key={state.code} className="mb-3">
-              <Link
-                href={`/${state.slug}`}
-                className="text-xs font-bold uppercase tracking-widest text-muted transition-colors hover:text-nausea"
-              >
-                {state.name}
-              </Link>
-              <ul className="mt-1">
-                {state.cities.map((city) => (
-                  <li key={city.slug}>
-                    <Link
-                      href="/" prefetch={false}
-                      onClick={() => pick(state, city)}
-                      className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-card"
-                    >
-                      <span>{city.name}{city.covered && <span className="mt-0.5 block text-[11px] font-normal text-muted">{(city.inspectionCount??0).toLocaleString("en-US")} inspections</span>}</span>
-                      <span className={`text-[10px] font-semibold uppercase tracking-wide ${city.covered ? "text-nausea" : "text-muted"}`}>
-                        {city.statusLabel}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          {filtered.length === 0 && <p className="px-2 py-3 text-sm text-muted">No matching locations yet.</p>}
+          {selectedState && <button type="button" onClick={() => { setSelectedState(""); setFilter(""); }} className="mb-2 text-sm font-semibold text-nausea">← All states</button>}
+          {!selectedState ? filtered.map(state => <button key={state.code} type="button" onClick={() => { setSelectedState(state.code); setFilter(""); }} className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-card"><span>{state.name}</span><span aria-hidden>→</span></button>) : filtered.filter(state => state.code === selectedState).map(state => <div key={state.code}>
+            <h3 className="px-2 py-2 text-xs font-bold uppercase tracking-widest text-muted">{state.name}</h3>
+            <Link href={`/${state.slug}`} className="block rounded-lg px-2 py-2 text-sm font-semibold text-nausea">Explore {state.name} →</Link>
+            <ul>{state.cities.map(city => <li key={city.slug}><Link href="/" prefetch={false} onClick={() => pick(state, city)} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm hover:bg-card"><span>{city.name}{city.covered && <span className="mt-0.5 block text-[11px] text-muted">{(city.inspectionCount??0).toLocaleString("en-US")} inspections</span>}</span><span className={`text-[10px] font-semibold uppercase ${city.covered ? "text-nausea" : "text-muted"}`}>{city.statusLabel}</span></Link></li>)}</ul>
+          </div>)}
+          {filtered.filter(state => !selectedState || state.code === selectedState).length === 0 && <p className="px-2 py-3 text-sm text-muted">No matching locations yet.</p>}
           <Link href="/locations" className="block rounded-lg px-2 py-1.5 text-sm font-semibold text-nausea transition-colors hover:bg-card">
             All available locations →
           </Link>
