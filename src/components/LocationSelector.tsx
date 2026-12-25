@@ -145,7 +145,7 @@ export function LocationSelector({ states, initialArea = "" }: { states: Selecto
           ref={panelRef}
           onClick={(event) => { if ((event.target as Element).closest("a")) setOpen(false); }}
           id={listId}
-          className="absolute right-0 z-50 mt-2 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-card-border bg-background p-3 shadow-2xl sm:w-80"
+          className="fixed right-4 top-16 z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-card-border bg-background p-3 shadow-2xl sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-80"
         >
           <button type="button" onClick={locate} disabled={locating} className="mb-1 w-full rounded-lg border border-nausea/40 bg-nausea/10 px-3 py-2 text-sm font-semibold text-nausea disabled:opacity-60">
             {locating ? "Finding nearby records..." : "Use my location"}
@@ -167,7 +167,7 @@ export function LocationSelector({ states, initialArea = "" }: { states: Selecto
             className="mb-3 w-full rounded-lg border border-card-border bg-card px-3 py-2 text-sm outline-none focus:border-nausea"
           />
           {selectedState && <button type="button" onClick={() => { setSelectedState(""); setFilter(""); }} className="mb-2 text-sm font-semibold text-nausea">← All states</button>}
-          {!selectedState ? filtered.map(state => <button key={state.code} type="button" onClick={() => { setSelectedState(state.code); setFilter(""); }} className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-card"><span>{state.name}</span><span aria-hidden>→</span></button>) : filtered.filter(state => state.code === selectedState).map(state => <div key={state.code}>
+          {!selectedState ? filtered.map(state => <button key={state.code} type="button" onClick={() => { setSelectedState(state.code); setFilter(""); window.scrollTo({top: 0}); }} className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-card"><span>{state.name}</span><span aria-hidden>→</span></button>) : filtered.filter(state => state.code === selectedState).map(state => <div key={state.code}>
             <h3 className="px-2 py-2 text-xs font-bold uppercase tracking-widest text-muted">{state.name}</h3>
             <Link href={`/${state.slug}`} className="block rounded-lg px-2 py-2 text-sm font-semibold text-nausea">Explore {state.name} →</Link>
             <ul>{state.cities.map(city => <li key={city.slug}><Link href="/" prefetch={false} onClick={() => pick(state, city)} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm hover:bg-card"><span>{city.name}{city.covered && <span className="mt-0.5 block text-[11px] text-muted">{(city.inspectionCount??0).toLocaleString("en-US")} inspections</span>}</span><span className={`text-[10px] font-semibold uppercase ${city.covered ? "text-nausea" : "text-muted"}`}>{city.statusLabel}</span></Link></li>)}</ul>
