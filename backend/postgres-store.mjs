@@ -209,6 +209,7 @@ export class PostgresStore {
       SELECT e.id,e.name,e.slug,e.city,e.state_code,i.id AS event_id,i.inspection_date,
       json_build_object('inspection_type',(i.fields_json::jsonb)->>'inspection_type',
         'inspection_score',(i.fields_json::jsonb)->>'inspection_score',
+        'inspection_result',(i.fields_json::jsonb)->>'inspection_result',
         'inspection_closed_business',(i.fields_json::jsonb)->>'inspection_closed_business')::text AS fields_json
       FROM nf_preview.establishments e JOIN nf_preview.inspections i ON i.establishment_id=e.id
       WHERE e.jurisdiction_id=$1 AND e.state_code=$2 AND (i.inspection_date >= $3 OR (i.fields_json::jsonb)->>'inspection_closed_business'='Yes') AND e.${PUBLISHED} ${cityClause}

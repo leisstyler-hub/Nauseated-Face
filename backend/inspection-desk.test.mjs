@@ -69,3 +69,14 @@ test('later saved visits provide dated context without replacing routine compari
  assert.deepEqual(item.laterVisit,{date:'2026-11-01',type:'Return Inspection',score:0,result:'Satisfactory',count:0});
  assert.equal(r.categories.find(c=>c.id==='comebacks').items[0].change,30);
 });
+
+test('NYC reports use initial cycle scores and official closure actions with later context',()=>{
+ const ny=(id,events)=>({id,name:id,slug:id,stateCode:'NY',city:'New York City',events});
+ const visit=(date,type,score,result)=>({date,fields:{inspection_type:type,inspection_score:score,inspection_result:result},violations:[]});
+ const entries=[ny('alpha',[visit('2026-10-03','Cycle Inspection / Initial Inspection','45','Establishment Closed by DOHMH.'),visit('2026-10-10','Cycle Inspection / Reopening Inspection','10','Establishment re-opened by DOHMH.')]),ny('beta',[visit('2026-10-04','Cycle Inspection / Re-inspection','80','Violations were cited'),visit('2026-10-05','Cycle Inspection / Initial Inspection','30','Violations were cited')]),ny('future',[visit('2026-11-16','Cycle Inspection / Initial Inspection','90','Establishment Closed by DOHMH.')])];
+ const r=buildInspectionDesk(entries,{strategy:'nyc_points',today:'2026-11-15'});
+ assert.equal(r.supported,true);
+ assert.deepEqual(r.categories.map(c=>c.id),['monthly','closures']);
+ assert.deepEqual(r.categories[0].items.map(x=>[x.id,x.score]),[['alpha',45],['beta',30]]);
+ const closure=r.categories[1].items[0];assert.equal(closure.id,'alpha');assert.equal(closure.laterVisit.result,'Establishment re-opened by DOHMH.');assert.match(closure.href,/\/restaurants\/new-york\//);
+});
