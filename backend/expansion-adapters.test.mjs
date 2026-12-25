@@ -32,6 +32,16 @@ test('NYC keeps official score, grade and critical flag with stable compound ins
   assert.throws(()=>adapter.normalize({...native,inspection_date:'1900-01-01T00:00:00.000'}),/date/);
 });
 
+test('NYC retains inspected businesses when the official building number is absent',()=>{
+ const adapter=ADAPTERS['ny-nyc'];
+ const raw={':id':'row-a',camis:'12345678',dba:'Fixture',boro:'Brooklyn',street:'EXAMPLE STREET',inspection_date:'2026-11-01T00:00:00.000',inspection_type:'Cycle Inspection / Initial Inspection',action:'Violations were cited',score:'13'};
+ const row=adapter.normalize(raw);
+ assert.equal(row.address,'EXAMPLE STREET');assert.deepEqual(row[':original'],raw);
+ assert.equal(adapter.establishment(row).officialId,'12345678');
+ assert.equal(prepareSnapshot({rows:[row],scope:{type:'all'}},'ny-nyc').events.size,1);
+ assert.throws(()=>adapter.normalize({...raw,street:''}),/identity/);
+});
+
 test('Austin source preserves higher-is-better score and municipality stated in the official address',()=>{
  const adapter=ADAPTERS['tx-austin'];assert.ok(adapter,'Austin adapter is required');
  const native={inspectionid:'12',facility_id:'34',restaurant_name:'Fixture',address:'12 Example Rd West Lake Hills, TX 78746',inspection_date:'2026-11-01T00:00:00.000',score:'92.000000',process_description:'Routine Inspection',inspectionscorecategory:'90+ (Green)'};
